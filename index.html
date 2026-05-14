@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DATABOT - Local Knowledge Base</title>
+    <!-- PDF.js via CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
+    <style>
+        :root {
+            --bg-sidebar: #ffffff;
+            --bg-chat: #f7f7f9;
+            --text-main: #111827;
+            --text-muted: #6b7280;
+            --border-color: #e5e7eb;
+            --accent: #ff4f00; /* Zapier orange */
+            --accent-hover: #e04200;
+            --user-bg: #111827;
+            --user-text: #ffffff;
+            --bot-bg: #ffffff;
+            --bot-text: #111827;
+            --danger: #ef4444;
+            --success: #10b981;
+            --font-stack: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: var(--font-stack);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            background-color: var(--bg-chat);
+            color: var(--text-main);
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+
+        /* LEFT PANEL (Sidebar) */
+        .left-panel {
+            width: 320px;
+            flex-shrink: 0;
+            background-color: var(--bg-sidebar);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.02);
+            z-index: 10;
+        }
+
+        .left-panel .header {
+            padding: 20px 24px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .left-panel h2 {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .subtitle {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            line-height: 1.4;
+        }
+
+        .scrollable-area {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .section-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            color: var(--text-muted);
+            letter-spacing: 0.05em;
+            margin-bottom: -12px;
+        }
+
+        textarea {
+            width: 100%;
+            min-height: 250px;
+            background-color: #f9fafb;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px;
+            color: var(--text-main);
+            font-family: var(--font-stack);
+            font-size: 0.875rem;
+            line-height: 1.5;
+            resize: none;
+            outline: none;
+            transition: all 0.2s;
+        }
+        textarea:focus {
+            border-color: var(--accent);
+            background-color: #ffffff;
+            box-shadow: 0 0 0 3px rgba(255, 79, 0, 0.1);
+        }
+
+        .drop-zone {
+            border: 2px dashed #d1d5db;
+            border-radius: 8px;
+            padding: 24px 16px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background-color: #f9fafb;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            border-color: var(--accent);
+            background-color: #fffaf5;
+        }
+        .drop-zone p {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            pointer-events: none;
+        }
+        input[type="file"] { display: none; }
+
+        .pdf-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .pdf-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f3f4f6;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            border: 1px solid var(--border-color);
+        }
+        .pdf-item span {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 200px;
+        }
+        .remove-pdf-btn {
+            background: none;
+            border: none;
+            color: var(--danger);
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 1.1rem;
+            line-height: 1;
+        }
+        .remove-pdf-btn:hover {
+            color: #b91c1c;
+        }
+
+        .save-bar {
+            padding: 16px 20px;
+            border-top: 1px solid var(--border-color);
+            background-color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .stats {
+            display: flex;
+            justify-content: center;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+        .btn-save {
+            width: 100%;
+            background-color: var(--bg-chat);
+            color: var(--text-muted);
+            padding: 10px;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.875rem;
+            border: 1px solid var(--border-color);
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+        .btn-save.unsaved {
+            background-color: var(--accent);
+            color: white;
+            border-color: var(--accent);
+            box-shadow: 0 2px 4px rgba(255, 79, 0, 0.2);
+        }
+        .btn-save.unsaved:hover { background-color: var(--accent-hover); }
+
+        /* RIGHT PANEL (Chatbot) */
+        .right-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: var(--bg-chat);
+            position: relative;
+        }
+
+        .right-panel .header {
+            padding: 16px 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: #ffffff;
+            border-bottom: 1px solid var(--border-color);
+            box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+            z-index: 5;
+        }
+
+        .right-panel h1 {
+            font-size: 1.4rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+        }
+        .right-panel h1::before {
+            content: '⚡';
+            font-size: 1.2rem;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            color: #16a34a;
+            background: #dcfce7;
+            padding: 4px 10px;
+            border-radius: 9999px;
+            font-weight: 600;
+            border: 1px solid #bbf7d0;
+        }
+        .dot {
+            width: 6px;
+            height: 6px;
+            background-color: #22c55e;
+            border-radius: 50%;
+        }
+
+        .chat-area {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            padding: 32px 10%;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+            scroll-behavior: smooth;
+        }
+
+        .message {
+            display: flex;
+            flex-direction: column;
+            max-width: 85%;
+            animation: fadeIn 0.3s ease;
+        }
+        .message.user { align-self: flex-end; align-items: flex-end; }
+        .message.bot { align-self: flex-start; align-items: flex-start; }
+
+        .message-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: var(--text-muted);
+        }
+        .message.user .message-header { flex-direction: row-reverse; }
+        
+        .avatar {
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: white;
+        }
+        .avatar.bot-avatar { background-color: var(--accent); }
+        .avatar.user-avatar { background-color: var(--user-bg); }
+
+        .message-content {
+            padding: 16px 20px;
+            border-radius: 12px;
+            line-height: 1.6;
+            font-size: 0.95rem;
+            position: relative;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        .message.user .message-content {
+            background-color: var(--user-bg);
+            color: var(--user-text);
+            border-top-right-radius: 4px;
+        }
+        .message.bot .message-content {
+            background-color: var(--bot-bg);
+            color: var(--bot-text);
+            border-top-left-radius: 4px;
+            border: 1px solid var(--border-color);
+        }
+        .message-content.error {
+            background-color: #fef2f2 !important;
+            color: var(--danger) !important;
+            border-color: #fca5a5 !important;
+            font-family: monospace;
+            font-size: 0.85rem;
+        }
+
+        .timestamp {
+            font-size: 0.7rem;
+            margin-top: 6px;
+            opacity: 0.6;
+        }
+        .message.user .timestamp { text-align: right; }
+
+        .input-area {
+            padding: 24px 10%;
+            background-color: transparent;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            position: relative;
+        }
+
+        .input-wrapper {
+            display: flex;
+            gap: 12px;
+            background: white;
+            padding: 8px;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+            transition: all 0.2s;
+        }
+        .input-wrapper:focus-within {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(255, 79, 0, 0.1);
+        }
+
+        .chat-input {
+            flex: 1;
+            padding: 12px 16px;
+            border: none;
+            background: transparent;
+            font-size: 1rem;
+            outline: none;
+            font-family: var(--font-stack);
+            color: var(--text-main);
+        }
+        .chat-input::placeholder { color: #9ca3af; }
+        .chat-input:disabled { cursor: not-allowed; opacity: 0.7; }
+
+        .btn-send {
+            background-color: var(--user-bg);
+            color: white;
+            padding: 0 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+        }
+        .btn-send:hover:not(:disabled) { background-color: #374151; }
+        .btn-send:disabled { background-color: #d1d5db; cursor: not-allowed; }
+
+        .chat-tools {
+            display: flex;
+            justify-content: center;
+            margin-top: 4px;
+        }
+        .btn-clear-chat {
+            background: transparent;
+            color: var(--text-muted);
+            font-size: 0.75rem;
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+        }
+        .btn-clear-chat:hover { color: var(--text-main); text-decoration: underline; }
+
+        .typing-indicator { display: flex; gap: 4px; padding: 4px 2px; }
+        .dot-bounce {
+            width: 6px; height: 6px; background-color: #9ca3af; border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .dot-bounce:nth-child(1) { animation-delay: -0.32s; }
+        .dot-bounce:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- LEFT PANEL -->
+    <div class="left-panel">
+        <div class="header">
+            <h2>Knowledge Base</h2>
+            <div class="subtitle">Context for DATABOT</div>
+        </div>
+        <div class="scrollable-area">
+            <div class="section-label">Instructions & Text</div>
+            <textarea id="kb-textarea" placeholder="Paste knowledge here... e.g., 'You are a friendly support agent.'"></textarea>
+            
+            <div class="section-label">Uploaded Files</div>
+            <div id="drop-zone" class="drop-zone">
+                <p>Drag & drop PDF here, or click to browse</p>
+                <input type="file" id="file-input" accept=".pdf" multiple>
+            </div>
+            <div id="pdf-list-container" class="pdf-list"></div>
+        </div>
+        <div class="save-bar">
+            <div class="stats">
+                <span>📄 <span id="char-count">0</span> chars loaded</span>
+            </div>
+            <button id="btn-save" class="btn-save">Saved ✓</button>
+        </div>
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-panel">
+        <div class="header">
+            <h1>DATABOT</h1>
+            <div class="status-badge">
+                <div class="dot"></div>
+                llama3.2 via Ollama
+            </div>
+        </div>
+        
+        <div id="chat-area" class="chat-area"></div>
+        
+        <div class="input-area">
+            <div class="input-wrapper">
+                <input type="text" id="chat-input" class="chat-input" placeholder="Ask DATABOT something..." autocomplete="off">
+                <button id="btn-send" class="btn-send">Send</button>
+            </div>
+            <div class="chat-tools">
+                <button class="btn-clear-chat" id="btn-clear-chat">Clear Conversation</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // DOM
+        const kbTextarea = document.getElementById('kb-textarea');
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const pdfListContainer = document.getElementById('pdf-list-container');
+        const charCountEl = document.getElementById('char-count');
+        const btnSave = document.getElementById('btn-save');
+        
+        const chatArea = document.getElementById('chat-area');
+        const chatInput = document.getElementById('chat-input');
+        const btnSend = document.getElementById('btn-send');
+        const btnClearChat = document.getElementById('btn-clear-chat');
+
+        // State
+        const pdfFiles = []; // array to store loaded PDF names and their texts
+        let savedKBText = kbTextarea.value.trim(); // initialized with default HTML content
+        
+        let chatHistory = [];
+        let isGenerating = false;
+
+        function getTime() {
+            return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        }
+
+        function showGreeting() {
+            chatHistory = [];
+            chatArea.innerHTML = '';
+            const msg = "Hey! I am your assistant. Ask me anything!";
+            appendMessage('bot', msg, getTime());
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            showGreeting();
+            // Initialize height for pre-filled text
+            kbTextarea.style.height = Math.max(250, kbTextarea.scrollHeight) + 'px';
+            updateStats();
+        });
+
+        // Unsaved changes handling
+        function markUnsaved() {
+            btnSave.textContent = 'Save Data';
+            btnSave.classList.add('unsaved');
+        }
+
+        btnSave.addEventListener('click', () => {
+            savedKBText = kbTextarea.value.trim();
+            btnSave.textContent = 'Saved ✓';
+            btnSave.classList.remove('unsaved');
+            showGreeting(); // Reboot chat with new knowledge
+        });
+
+        kbTextarea.addEventListener('input', () => {
+            kbTextarea.style.height = '250px';
+            if (kbTextarea.scrollHeight > 250) {
+                kbTextarea.style.height = kbTextarea.scrollHeight + 'px';
+            }
+            updateStats();
+            markUnsaved();
+        });
+
+        function updateStats() {
+            charCountEl.textContent = kbTextarea.value.length.toLocaleString();
+        }
+
+        // Drag & Drop
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => { dropZone.classList.remove('dragover'); });
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+        });
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length) handleFiles(fileInput.files);
+            fileInput.value = '';
+        });
+
+        async function handleFiles(files) {
+            for (const file of files) {
+                if (file.type === 'application/pdf') {
+                    // Update UI immediately to show loading
+                    const tempId = Date.now();
+                    addPdfToList(tempId, file.name + ' (Extracting...)');
+                    
+                    try {
+                        const text = await extractPDF(file);
+                        
+                        // To speed up processing, minify text by replacing multiple spaces/newlines with a single space
+                        const minifiedText = text.replace(/\s+/g, ' ').trim();
+                        
+                        const separator = kbTextarea.value ? '\n\n' : '';
+                        const header = `--- Extracted from: ${file.name} ---\n`;
+                        
+                        const contentToAdd = separator + header + minifiedText;
+                        kbTextarea.value += contentToAdd;
+                        
+                        kbTextarea.style.height = Math.max(250, kbTextarea.scrollHeight) + 'px';
+                        updateStats();
+                        markUnsaved();
+                        
+                        // Update UI list
+                        updatePdfInList(tempId, file.name, contentToAdd);
+                        
+                    } catch (err) {
+                        console.error('PDF Error:', err);
+                        alert(`Failed to extract text from ${file.name}`);
+                        removePdfFromList(tempId);
+                    }
+                }
+            }
+        }
+
+        async function extractPDF(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const textContent = await page.getTextContent();
+                fullText += textContent.items.map(item => item.str).join(' ') + '\n';
+            }
+            return fullText;
+        }
+
+        function addPdfToList(id, name) {
+            const div = document.createElement('div');
+            div.className = 'pdf-item';
+            div.id = `pdf-item-${id}`;
+            div.innerHTML = `
+                <span title="${name}">📄 ${name}</span>
+                <button class="remove-pdf-btn" onclick="removePdfContent(${id})" title="Remove PDF">&times;</button>
+            `;
+            pdfListContainer.appendChild(div);
+            
+            // store the mapping
+            pdfFiles.push({ id, name, contentAdded: '' });
+        }
+
+        function updatePdfInList(id, finalName, contentAdded) {
+            const el = document.getElementById(`pdf-item-${id}`);
+            if (el) {
+                el.querySelector('span').textContent = `📄 ${finalName}`;
+            }
+            const pdfEntry = pdfFiles.find(p => p.id === id);
+            if (pdfEntry) {
+                pdfEntry.name = finalName;
+                pdfEntry.contentAdded = contentAdded;
+            }
+        }
+
+        function removePdfFromList(id) {
+            const el = document.getElementById(`pdf-item-${id}`);
+            if (el) el.remove();
+            const index = pdfFiles.findIndex(p => p.id === id);
+            if (index > -1) pdfFiles.splice(index, 1);
+        }
+
+        window.removePdfContent = function(id) {
+            const pdfEntry = pdfFiles.find(p => p.id === id);
+            if (pdfEntry && pdfEntry.contentAdded) {
+                // Remove the exact string we added
+                kbTextarea.value = kbTextarea.value.replace(pdfEntry.contentAdded, '');
+                kbTextarea.style.height = '250px';
+                if (kbTextarea.scrollHeight > 250) {
+                    kbTextarea.style.height = kbTextarea.scrollHeight + 'px';
+                }
+                updateStats();
+                markUnsaved();
+            }
+            removePdfFromList(id);
+        };
+
+        // Chat UI
+        chatInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
+        btnSend.addEventListener('click', sendMessage);
+        btnClearChat.addEventListener('click', showGreeting);
+
+        function appendMessage(role, text, time, isError = false) {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${role}`;
+            
+            const header = document.createElement('div');
+            header.className = 'message-header';
+            header.innerHTML = role === 'bot' 
+                ? '<div class="avatar bot-avatar">⚡</div> DATABOT' 
+                : 'You <div class="avatar user-avatar">👤</div>';
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.className = `message-content ${isError ? 'error' : ''}`;
+            
+            const textSpan = document.createElement('span');
+            textSpan.textContent = text;
+            
+            const timeDiv = document.createElement('div');
+            timeDiv.className = 'timestamp';
+            timeDiv.textContent = time;
+
+            contentDiv.appendChild(textSpan);
+            contentDiv.appendChild(timeDiv);
+
+            msgDiv.appendChild(header);
+            msgDiv.appendChild(contentDiv);
+            chatArea.appendChild(msgDiv);
+            
+            chatArea.scrollTo({ top: chatArea.scrollHeight, behavior: 'smooth' });
+            return { textSpan, msgDiv };
+        }
+
+        function showTyping() {
+            const typingDiv = document.createElement('div');
+            typingDiv.className = 'message bot typing-msg';
+            typingDiv.innerHTML = `
+                <div class="message-header"><div class="avatar bot-avatar">⚡</div> DATABOT</div>
+                <div class="message-content">
+                    <div class="typing-indicator">
+                        <div class="dot-bounce"></div><div class="dot-bounce"></div><div class="dot-bounce"></div>
+                    </div>
+                </div>
+            `;
+            chatArea.appendChild(typingDiv);
+            chatArea.scrollTo({ top: chatArea.scrollHeight, behavior: 'smooth' });
+            return typingDiv;
+        }
+
+        async function sendMessage() {
+            const text = chatInput.value.trim();
+            if (!text || isGenerating) return;
+
+            // Warn if unsaved changes exist
+            if (btnSave.classList.contains('unsaved')) {
+                if (!confirm("You have unsaved changes in the Knowledge Base. DATABOT will use the last SAVED version. Do you want to continue? (Click 'Cancel' to go save first)")) {
+                    return;
+                }
+            }
+
+            const time = getTime();
+            appendMessage('user', text, time);
+            
+            chatInput.value = '';
+            chatInput.disabled = true;
+            btnSend.disabled = true;
+            isGenerating = true;
+
+            const messagePayload = { role: 'user', content: text };
+
+            const currentHistory = [...chatHistory, messagePayload];
+            const typingIndicator = showTyping();
+
+            const systemPrompt = `You are DATABOT, an intelligent assistant. Answer questions accurately based on the knowledge base provided below. Follow any instructions found inside strictly.\n\nKNOWLEDGE BASE:\n${savedKBText}`;
+
+            const apiPayload = {
+                model: 'llama3.2',
+                messages: [ { role: 'system', content: systemPrompt }, ...currentHistory ],
+                stream: true,
+                keep_alive: "1h", // Keep model loaded in memory for faster subsequent replies
+                options: {
+                    // Not forcing num_ctx prevents out-of-memory CPU fallback on smaller graphics cards
+                    temperature: 0.3 // Lower temp can be slightly faster and more factual
+                }
+            };
+
+            try {
+                const response = await fetch('http://localhost:11434/api/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(apiPayload)
+                });
+
+                if (chatArea.contains(typingIndicator)) chatArea.removeChild(typingIndicator);
+
+                if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let assistantText = '';
+                let buffer = '';
+                
+                const { textSpan } = appendMessage('bot', '', getTime());
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop(); 
+                    
+                    for (const line of lines) {
+                        if (!line.trim()) continue;
+                        try {
+                            const parsed = JSON.parse(line);
+                            if (parsed.message && parsed.message.content) {
+                                assistantText += parsed.message.content;
+                                textSpan.textContent = assistantText;
+                                chatArea.scrollTop = chatArea.scrollHeight;
+                            }
+                        } catch(e) {}
+                    }
+                }
+                
+                if (buffer.trim()) {
+                    try {
+                        const parsed = JSON.parse(buffer);
+                        if (parsed.message && parsed.message.content) {
+                            assistantText += parsed.message.content;
+                            textSpan.textContent = assistantText;
+                            chatArea.scrollTop = chatArea.scrollHeight;
+                        }
+                    } catch(e) {}
+                }
+
+                chatHistory.push(messagePayload); 
+                chatHistory.push({ role: 'assistant', content: assistantText });
+
+            } catch (err) {
+                console.error(err);
+                if (chatArea.contains(typingIndicator)) chatArea.removeChild(typingIndicator);
+                
+                const errorMsg = "⚠️ Could not connect to Ollama.\n\nMake sure Ollama is running and the llama3.2 model is installed.\n\nIf you are seeing this error from a local file, Ollama is blocking the request due to CORS. To fix this on Windows:\n1. Quit Ollama (from system tray).\n2. Open Command Prompt and run:\n   set OLLAMA_ORIGINS=\"*\" && ollama serve";
+                
+                appendMessage('bot', errorMsg, getTime(), true);
+            } finally {
+                chatInput.disabled = false;
+                btnSend.disabled = false;
+                isGenerating = false;
+                chatInput.focus();
+            }
+        }
+    </script>
+</body>
+</html>
